@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERP Stok Takibi</title>
+<script src="chart.umd.js"></script>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#eef1f5;color:#17263b}
+header{background:#17263b;color:#fff;padding:16px 24px}
+h1{margin:0;font-size:22px}h2{font-size:16px;margin:0 0 12px}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px}
+section{background:#fff;padding:16px;border:1px solid #d5dbe3;min-width:0}
+.grafikler{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.kutu{position:relative;height:260px}
+input,button{font:inherit;padding:7px 10px;border:1px solid #b9c2ce;border-radius:4px}
+button{background:#17263b;color:#fff;cursor:pointer}
+form{display:flex;flex-wrap:wrap;gap:8px}
+.tablo{overflow-x:auto}table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px;border-bottom:1px solid #e3e7ed;white-space:nowrap}
+tr.kritik{background:#fff1e8}td input{width:70px}
+#mesaj{color:#c2410c;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>ERP Stok Takibi</h1><div id="ozet"></div></header>
+<main>
+<div id="mesaj" role="alert"></div>
+<div class="grafikler">
+<section><h2>Ürün stokları (turuncu: kritik)</h2><div class="kutu"><canvas id="cubuk"></canvas></div></section>
+<section><h2>Kategori dağılımı</h2><div class="kutu"><canvas id="pasta"></canvas></div></section>
+<section><h2>Günlük giriş ve çıkış</h2><div class="kutu"><canvas id="cizgi"></canvas></div></section>
+</div>
+<section><h2>Yeni ürün</h2>
+<form id="form">
+<input name="ad" placeholder="Ürün adı" required maxlength="100">
+<input name="kategori" placeholder="Kategori" required maxlength="50">
+<input name="stok" type="number" min="0" placeholder="Stok" required>
+<input name="kritikStok" type="number" min="0" placeholder="Kritik stok" required>
+<input name="birim" placeholder="Birim (adet)">
+<button>Ürünü ekle</button>
+</form></section>
+<section class="tablo"><h2>Ürünler</h2>
+<table><thead><tr><th>Ürün</th><th>Kategori</th><th>Stok</th><th>Kritik</th><th>Stok hareketi</th><th></th></tr></thead><tbody id="liste"></tbody></table>
+</section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const grafikler = {};
+
+function ciz(id, type, data, options = {}) {
+  grafikler[id]?.destroy();
+  grafikler[id] = new Chart($('#' + id), {type, data, options: {maintainAspectRatio: false, ...options}});
+}
+
+async function istek(veri) {
+  const r = await fetch('api.php', veri && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(veri)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.hata);
+  return j;
+}
+
+async function yukle() {
+  const {urunler, hareketler, grafik} = await istek();
+  const kritik = u => u.stok <= u.parametreler.kritikStok;
+  $('#ozet').textContent = `${urunler.length} ürün, ${urunler.filter(kritik).length} tanesi kritik seviyede`;
+
+  $('#liste').replaceChildren(...urunler.map(u => {
+    const tr = document.createElement('tr');
+    if (kritik(u)) tr.className = 'kritik';
+    for (const d of [u.ad, u.kategori, `${u.stok} ${u.parametreler.birim}`, u.parametreler.kritikStok]) tr.insertCell().textContent = d;
+    const miktar = Object.assign(document.createElement('input'), {type: 'number', min: 1, value: 1, ariaLabel: 'Miktar'});
+    const dugme = (yazi, veri) => Object.assign(document.createElement('button'), {textContent: yazi, onclick: () => gonder(veri())});
+    tr.insertCell().append(miktar, ' ',
+      dugme('Giriş', () => ({islem: 'hareket', tur: 'giris', id: u.id, miktar: miktar.value})), ' ',
+      dugme('Çıkış', () => ({islem: 'hareket', tur: 'cikis', id: u.id, miktar: miktar.value})));
+    tr.insertCell().append(dugme('Sil', () => confirm(u.ad + ' silinsin mi?') ? {islem: 'sil', id: u.id} : null));
+    return tr;
+  }));
+
+  ciz('cubuk', 'bar', {labels: urunler.map(u => u.ad), datasets: [{label: 'Stok', data: urunler.map(u => u.stok),
+    backgroundColor: urunler.map(u => kritik(u) ? grafik.kritikRengi : grafik.cubukRengi)}]}, {plugins: {legend: {display: false}}});
+
+  const kat = {};
+  urunler.forEach(u => kat[u.kategori] = (kat[u.kategori] || 0) + u.stok);
+  ciz('pasta', 'doughnut', {labels: Object.keys(kat), datasets: [{data: Object.values(kat), backgroundColor: grafik.pastaRenkleri}]});
+
+  const gunler = [...new Set(hareketler.map(h => h.gun))];
+  const seri = (tur, label, renk) => ({label, borderColor: renk, backgroundColor: renk,
+    data: gunler.map(g => Number(hareketler.find(h => h.gun === g && h.tur === tur)?.toplam || 0))});
+  ciz('cizgi', 'line', {labels: gunler, datasets: [seri('giris', 'Giriş', grafik.cubukRengi), seri('cikis', 'Çıkış', grafik.kritikRengi)]});
+}
+
+async function gonder(veri) {
+  if (!veri) return false;
+  try { await istek(veri); $('#mesaj').textContent = ''; await yukle(); return true; }
+  catch (e) { $('#mesaj').textContent = e.message; return false; }
+}
+
+$('#form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (await gonder({islem: 'ekle', ...Object.fromEntries(new FormData(f))})) f.reset();
+};
+yukle().catch(e => $('#mesaj').textContent = e.message);
+</script>
+</body>
+</html>

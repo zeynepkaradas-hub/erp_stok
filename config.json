@@ -1,0 +1,4 @@
+{
+  "db": {"host": "127.0.0.1", "port": 3306, "name": "erp_stok", "user": "root", "password": ""},
+  "grafik": {"cubukRengi": "#1d5c8f", "kritikRengi": "#c2410c", "pastaRenkleri": ["#1d5c8f","#2a9d8f","#e9a23b","#8a5a83","#6b7a8f"], "gunSayisi": 7}
+}

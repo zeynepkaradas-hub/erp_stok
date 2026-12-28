@@ -1,0 +1,13 @@
+ERP STOK TAKİBİ - NASIL AÇILIR
+
+1. XAMPP'i açın, Apache ve MySQL yanındaki Start düğmelerine basın.
+2. "erp_stok" klasörünü C:\xampp\htdocs içine kopyalayın.
+3. Tarayıcıda http://localhost/erp_stok adresini açın.
+
+Veritabanı ilk açılışta otomatik kurulur. İnternet gerekmez.
+
+MySQL açılmazsa: 3306 portunu başka bir MySQL kullanıyor olabilir.
+services.msc içinden MySQL80 hizmetini durdurup XAMPP'te tekrar Start deyin.
+MySQL root şifresi varsa config.json dosyasına yazın.
+
+Proje: PHP, MySQL, JSON, Chart.js
